@@ -1,10 +1,9 @@
 /**
  * @file SocketServer.h
  * @brief Servidor TCP purista basado en la API Winsock2 de Windows.
- * @details Esta clase encapsula la creación, gestión y escucha de un servidor de Sockets TCP en Windows. Permite iniciar y detener el servidor de manera sencilla.
  * @author Luis Zambrano Gahón
  * @date Lunes 10/ago/2026
- * @version 1.0.0
+ * @version 1.1.0
  * @copyright Copyright (c) 2026 Luis Zambrano Gahón. All rights reserved. MIT.
  */
 
@@ -29,34 +28,34 @@ private:
     int m_port;
     bool m_isInitialized;
 
-    /**
-     * @brief Inicializa la DLL de Winsock en Windows.
-     * @return true si WSAStartup tuvo éxito, false en caso contrario.
-     */
     bool initWinsock();
 
 public:
-    /**
-     * @brief Constructor de la clase SocketServer.
-     * @param[in] port Puerto TCP donde escuchará el servidor (ej. 8081).
-     */
     explicit SocketServer(int port);
-
-    /**
-     * @brief Destructor de la clase, liquida los sockets y cierra Winsock.
-     */
     ~SocketServer();
 
-    /**
-     * @brief Configura el socket, aplica bind() y lo pone en modo listen().
-     * @return true si el servidor arrancó correctamente.
-     */
     bool start();
+    void stop();
 
     /**
-     * @brief Detiene el servidor y cierra el socket principal.
+     * @brief Espera y acepta una conexión entrante de un cliente TCP.
+     * @return El socket correspondiente al cliente conectado.
      */
-    void stop();
+    SOCKET acceptClient() const;
+
+    /**
+     * @brief Recibe datos enviados por un cliente.
+     * @param[in] clientSocket Socket del cliente conectado.
+     * @return Cadena con el mensaje recibido.
+     */
+    std::string receiveData(SOCKET clientSocket) const;
+
+    /**
+     * @brief Envía un mensaje de texto a un cliente.
+     * @param[in] clientSocket Socket del cliente destino.
+     * @param[in] message Mensaje a enviar.
+     */
+    void sendData(SOCKET clientSocket, const std::string& message) const;
 };
 
 #endif // SOCKET_SERVER_H

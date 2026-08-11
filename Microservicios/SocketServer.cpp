@@ -77,3 +77,48 @@ void SocketServer::stop() {
         std::cout << "[INFO] Socket del servidor cerrado correctamente." << std::endl;
     }
 }
+
+
+SOCKET SocketServer::acceptClient() const {
+    sockaddr_in clientAddr = {};
+    int clientAddrSize = sizeof(clientAddr);
+
+    // Queda a la espera bloqueante hasta que un cliente se conecte
+    SOCKET clientSocket = accept(m_listenSocket, (sockaddr*)&clientAddr, &clientAddrSize);
+
+    if (clientSocket == INVALID_SOCKET) {
+        std::cerr << "[ERROR] Fallo al aceptar cliente: " << WSAGetLastError() << std::endl;
+        return INVALID_SOCKET;
+    }
+
+    char clientIP[INET_ADDRSTRLEN];
+    inet_ntop(AF_INET, &clientAddr.sin_addr, clientIP, INET_ADDRSTRLEN);
+    std::cout << "[INFO] Cliente conectado desde IP: " << clientIP << std::endl;
+
+    return clientSocket;
+}
+
+std::string SocketServer::receiveData(SOCKET clientSocket) const {
+    char buffer[1024] = {};
+    int bytesReceived = recv(clientSocket, buffer, sizeof(buffer) - 1, 0);
+
+    if (bytesReceived > 0) {
+        buffer[bytesReceived] = '\0';
+        return std::string(buffer);
+    }
+    else if (bytesReceived == 0) {
+        std::cout << "[INFO] El cliente cerró la conexión." << std::endl;
+    }
+    else {
+        std::cerr << "[ERROR] Error al recibir datos. Código: " << WSAGetLastError() << std::endl;
+    }
+
+    return "";
+}
+
+void SocketServer::sendData(SOCKET clientSocket, const std::string& message) const {
+    int bytesSent = send(clientSocket, message.c_str(), static_cast<int>(message.length()), 0);
+    if (bytesSent == SOCKET_ERROR) {
+        std::cerr << "[ERROR] Error al enviar respuesta. Código: " << WSAGetLastError() << std::endl;
+    }
+}
