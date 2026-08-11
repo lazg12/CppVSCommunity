@@ -1,14 +1,18 @@
 /**
  * @file main.cpp
- * @brief Punto de entrada principal para el microservicio ServicioUsuarios.
+ * @brief Punto de entrada principal con trazabilidad de logs por colores.
  * @author Luis Zambrano Gahón
- * @date Lunes 10/ago/2026
- * @version 1.1.0
+ * @date Martes 11/ago/2026
+ * @version 1.2.0
  * @copyright Copyright (c) 2026 Luis Zambrano Gahón. All rights reserved. MIT.
  */
 
+#include "Logger.h"
 #include "SocketServer.h"
+
 #include <iostream>
+
+
 
 int main() {
     const int PORT = 8081;
@@ -20,20 +24,17 @@ int main() {
     SocketServer server(PORT);
 
     if (!server.start()) {
-        std::cerr << "[FATAL] No se pudo iniciar el servidor en el puerto " << PORT << std::endl;
+        Logger::fatal("No se pudo iniciar el servidor en el puerto " + std::to_string(PORT));
         return 1;
     }
 
-    std::cout << "[INFO] Esperando conexiones en http://localhost:8081 ..." << std::endl;
+    Logger::info("Esperando conexiones en http://localhost:8081 ...");
 
-    // Bucle para aceptar 1 cliente de prueba
     SOCKET clientSocket = server.acceptClient();
     if (clientSocket != INVALID_SOCKET) {
-        // Recibir mensaje
         std::string request = server.receiveData(clientSocket);
-        std::cout << "\n[PETICION RECIBIDA]:\n" << request << std::endl;
+        Logger::request("Peticion HTTP recibida:\n" + request);
 
-        // Responder al cliente (Formato HTTP básico)
         std::string httpResponse =
             "HTTP/1.1 200 OK\r\n"
             "Content-Type: text/plain; charset=utf-8\r\n"
@@ -42,12 +43,12 @@ int main() {
             "Servidor Microservicios C++ Responde OK!";
 
         server.sendData(clientSocket, httpResponse);
+        Logger::success("Respuesta HTTP 200 OK enviada con exito.");
 
-        // Cierra la conexión con el cliente
         closesocket(clientSocket);
     }
 
     server.stop();
-    std::cout << "[INFO] Servidor finalizado con exito." << std::endl;
+    Logger::info("Servidor finalizado con exito.");
     return 0;
 }
