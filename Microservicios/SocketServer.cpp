@@ -1,12 +1,27 @@
-#include "SocketServer.h"
+/**
+ * @file SocketServer.cpp
+ * @brief Implementación de SocketServer con integración del Router HTTP (v1.4.0).
+ * @author Luis Zambrano Gahón
+ * @date 2026-08-11
+ * @version 1.4.0
+ */
+
+
 #include "Logger.h"
+#include "Router.h"
+#include "SocketServer.h"
+
+#include <cstring>
 #include <iostream>
 #include <thread>
-#include <cstring>
+
 
 #pragma comment(lib, "ws2_32.lib")
 
 constexpr int BUFFER_SIZE = 1024;
+
+// Instancia única del enrutador para procesar peticiones
+static Router router;
 
 SocketServer::SocketServer(int port)
     : port(port), serverSocket(INVALID_SOCKET), isRunning(false) {}
@@ -29,17 +44,13 @@ void SocketServer::handleClient(SOCKET clientSocket) {
     int bytesReceived = recv(clientSocket, buffer, BUFFER_SIZE - 1, 0);
 
     if (bytesReceived > 0) {
-        std::string request(buffer);
-        Logger::request("Peticion HTTP recibida en hilo [" + std::to_string(std::hash<std::thread::id>{}(std::this_thread::get_id())) + "]:\n" + request);
+        std::string rawRequest(buffer);
 
-        std::string httpResponse =
-            "HTTP/1.1 200 OK\r\n"
-            "Content-Type: text/plain; charset=utf-8\r\n"
-            "Connection: close\r\n\r\n"
-            "¡Servidor TCP Multicliente v1.3.0 activo!";
+        // El enrutador analiza la ruta y genera la respuesta HTTP/JSON
+        std::string httpResponse = router.routeRequest(rawRequest);
 
         send(clientSocket, httpResponse.c_str(), static_cast<int>(httpResponse.length()), 0);
-        Logger::success("Respuesta HTTP 200 OK enviada.");
+        Logger::success("Respuesta enviada correctamente.");
     }
 
     closesocket(clientSocket);
@@ -81,11 +92,10 @@ bool SocketServer::start() {
         SOCKET clientSocket = accept(serverSocket, (struct sockaddr*)&clientAddr, &clientSize);
 
         if (clientSocket == INVALID_SOCKET) {
-            if (isRunning) Logger::fatal("Error al aceptar conexion cliente.");
+            if (isRunning) Logger::fatal("Error al aceptar conexión cliente.");
             continue;
         }
 
-        // Cada cliente se atiende en su propio hilo sin bloquear al servidor
         std::thread clientThread(SocketServer::handleClient, clientSocket);
         clientThread.detach();
     }

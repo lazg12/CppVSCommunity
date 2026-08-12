@@ -1,0 +1,5 @@
+**********************************************************
+Power shewll
+curl http://localhost:8081/ $\rightarrow$ Retorna JSON con el estado.
+curl http://localhost:8081/api/v1/usuarios $\rightarrow$ Retorna la lista de usuarios.
+curl http://localhost:8081/ruta-falsa $\rightarrow$ Retorna error 404 en JSON.
