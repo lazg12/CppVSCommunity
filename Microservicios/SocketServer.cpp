@@ -1,120 +1,103 @@
-/**
- * @file SocketServer.cpp
- * @brief Implementacion de la clase SocketServer usando la API Winsock2.
- * @author Luis Zambrano Gahón
- * @date Martes 11/ago/2026
- * @version 1.2.0
- * @copyright Copyright (c) 2026 Luis Zambrano Gahón. All rights reserved. MIT.
- */
-
-
-#include "Logger.h"
 #include "SocketServer.h"
-
+#include "Logger.h"
 #include <iostream>
+#include <thread>
+#include <cstring>
+
+#pragma comment(lib, "ws2_32.lib")
+
+constexpr int BUFFER_SIZE = 1024;
 
 SocketServer::SocketServer(int port)
-    : m_listenSocket(INVALID_SOCKET), m_port(port), m_isInitialized(false) {
-    m_isInitialized = initWinsock();
-}
+    : port(port), serverSocket(INVALID_SOCKET), isRunning(false) {}
 
 SocketServer::~SocketServer() {
     stop();
-    if (m_isInitialized) {
-        WSACleanup();
-    }
 }
 
 bool SocketServer::initWinsock() {
     WSADATA wsaData;
-    int result = WSAStartup(MAKEWORD(2, 2), &wsaData);
-    if (result != 0) {
-        Logger::fatal("Error al inicializar Winsock: " + std::to_string(result));
+    if (WSAStartup(MAKEWORD(2, 2), &wsaData) != 0) {
+        Logger::fatal("Error al inicializar Winsock.");
         return false;
     }
     return true;
 }
 
+void SocketServer::handleClient(SOCKET clientSocket) {
+    char buffer[BUFFER_SIZE] = { 0 };
+    int bytesReceived = recv(clientSocket, buffer, BUFFER_SIZE - 1, 0);
+
+    if (bytesReceived > 0) {
+        std::string request(buffer);
+        Logger::request("Peticion HTTP recibida en hilo [" + std::to_string(std::hash<std::thread::id>{}(std::this_thread::get_id())) + "]:\n" + request);
+
+        std::string httpResponse =
+            "HTTP/1.1 200 OK\r\n"
+            "Content-Type: text/plain; charset=utf-8\r\n"
+            "Connection: close\r\n\r\n"
+            "¡Servidor TCP Multicliente v1.3.0 activo!";
+
+        send(clientSocket, httpResponse.c_str(), static_cast<int>(httpResponse.length()), 0);
+        Logger::success("Respuesta HTTP 200 OK enviada.");
+    }
+
+    closesocket(clientSocket);
+}
+
 bool SocketServer::start() {
-    if (!m_isInitialized) {
-        Logger::error("Winsock no se pudo inicializar previamente.");
+    if (!initWinsock()) return false;
+
+    serverSocket = socket(AF_INET, SOCK_STREAM, 0);
+    if (serverSocket == INVALID_SOCKET) {
+        Logger::fatal("Error al crear el socket del servidor.");
+        stop();
         return false;
     }
 
-    m_listenSocket = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (m_listenSocket == INVALID_SOCKET) {
-        Logger::error("Error al crear el socket: " + std::to_string(WSAGetLastError()));
-        return false;
-    }
-
-    sockaddr_in serverAddr = {};
+    sockaddr_in serverAddr{};
     serverAddr.sin_family = AF_INET;
     serverAddr.sin_addr.s_addr = INADDR_ANY;
-    serverAddr.sin_port = htons(m_port);
+    serverAddr.sin_port = htons(port);
 
-    if (bind(m_listenSocket, (sockaddr*)&serverAddr, sizeof(serverAddr)) == SOCKET_ERROR) {
-        Logger::error("Fallo la vinculacion (bind) en el puerto " + std::to_string(m_port) + ". Codigo: " + std::to_string(WSAGetLastError()));
+    if (bind(serverSocket, (struct sockaddr*)&serverAddr, sizeof(serverAddr)) == SOCKET_ERROR) {
+        Logger::fatal("Error en bind al puerto " + std::to_string(port));
         stop();
         return false;
     }
 
-    if (listen(m_listenSocket, SOMAXCONN) == SOCKET_ERROR) {
-        Logger::error("Fallo la escucha (listen). Codigo: " + std::to_string(WSAGetLastError()));
+    if (listen(serverSocket, SOMAXCONN) == SOCKET_ERROR) {
+        Logger::fatal("Error en listen.");
         stop();
         return false;
     }
 
-    Logger::success("Servidor escuchando exitosamente en el puerto " + std::to_string(m_port) + "...");
+    isRunning = true;
+    Logger::info("Esperando conexiones concurrentes en http://localhost:" + std::to_string(port) + " ...");
+
+    while (isRunning) {
+        sockaddr_in clientAddr{};
+        int clientSize = sizeof(clientAddr);
+        SOCKET clientSocket = accept(serverSocket, (struct sockaddr*)&clientAddr, &clientSize);
+
+        if (clientSocket == INVALID_SOCKET) {
+            if (isRunning) Logger::fatal("Error al aceptar conexion cliente.");
+            continue;
+        }
+
+        // Cada cliente se atiende en su propio hilo sin bloquear al servidor
+        std::thread clientThread(SocketServer::handleClient, clientSocket);
+        clientThread.detach();
+    }
+
     return true;
 }
 
 void SocketServer::stop() {
-    if (m_listenSocket != INVALID_SOCKET) {
-        closesocket(m_listenSocket);
-        m_listenSocket = INVALID_SOCKET;
-        Logger::info("Socket del servidor cerrado correctamente.");
+    if (serverSocket != INVALID_SOCKET) {
+        closesocket(serverSocket);
+        serverSocket = INVALID_SOCKET;
     }
-}
-
-SOCKET SocketServer::acceptClient() const {
-    sockaddr_in clientAddr = {};
-    int clientAddrSize = sizeof(clientAddr);
-
-    SOCKET clientSocket = accept(m_listenSocket, (sockaddr*)&clientAddr, &clientAddrSize);
-
-    if (clientSocket == INVALID_SOCKET) {
-        Logger::error("Fallo al aceptar cliente: " + std::to_string(WSAGetLastError()));
-        return INVALID_SOCKET;
-    }
-
-    char clientIP[INET_ADDRSTRLEN];
-    inet_ntop(AF_INET, &clientAddr.sin_addr, clientIP, INET_ADDRSTRLEN);
-    Logger::info("Cliente conectado desde IP: " + std::string(clientIP));
-
-    return clientSocket;
-}
-
-std::string SocketServer::receiveData(SOCKET clientSocket) const {
-    char buffer[1024] = {};
-    int bytesReceived = recv(clientSocket, buffer, sizeof(buffer) - 1, 0);
-
-    if (bytesReceived > 0) {
-        buffer[bytesReceived] = '\0';
-        return std::string(buffer);
-    }
-    else if (bytesReceived == 0) {
-        Logger::warning("El cliente cerro la conexion.");
-    }
-    else {
-        Logger::error("Error al recibir datos. Codigo: " + std::to_string(WSAGetLastError()));
-    }
-
-    return "";
-}
-
-void SocketServer::sendData(SOCKET clientSocket, const std::string& message) const {
-    int bytesSent = send(clientSocket, message.c_str(), static_cast<int>(message.length()), 0);
-    if (bytesSent == SOCKET_ERROR) {
-        Logger::error("Error al enviar respuesta. Codigo: " + std::to_string(WSAGetLastError()));
-    }
+    WSACleanup();
+    isRunning = false;
 }
